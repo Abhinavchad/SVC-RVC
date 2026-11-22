@@ -80,9 +80,18 @@ Result: `android\app\build\outputs\apk\debug\app-debug.apk` (~39 MB; models are 
    `/sdcard/Android/data/com.svcrvc.app/files/Music/<input>_<voice>_p<pitch>.wav`.
 5. **Play input / Play result / Share**.
 
-Benchmark tips: run the same file twice (the first run includes warm-up); try *CPU threads* = number of
-big cores (often 4) and the *XNNPACK* box. Read results live on the PC with
-`adb logcat -s SvcRvc` (lines starting `RESULT rtf=`).
+Benchmark tips: run the same file twice (the first run includes warm-up); try *CPU threads* (default 8) and
+the *XNNPACK* box. Read results live on the PC with `adb logcat -s SvcRvc` (lines starting `RESULT rtf=`).
+
+**Benchmark mode** (no tapping; converts every file in the app's `inputs` folder, which `install_to_phone.ps1` fills
+with `test_inputs\*.wav`; files starting with `tenor` get +12):
+```powershell
+adb shell am start -n com.svcrvc.app/.MainActivity --ez bench true --es threads "4,8" --es xnnpack "false,true" --ei repeat 2
+adb logcat -s SvcRvc          # BENCH ... lines, ends with "BENCH DONE"; keep the phone unlocked with the app open
+adb pull /sdcard/Android/data/com.svcrvc.app/files/Music/bench_t8_x1 ..\outputs\phone_t8
+```
+Measured on a OnePlus (Snapdragon 8 Gen 3): **RTF 1.23 with 8 threads** (10 s of audio in ~12 s), generator
+~85 % of the time; output quality identical to the PC (details in `docs/ON_DEVICE_PLAN.md`).
 
 Copy results back to the PC:
 ```powershell
@@ -125,6 +134,7 @@ name, so several voices can live side by side (`singerA_gen.onnx`, `myVoice_gen.
 |---|---|
 | Convert button greyed out | model folder is missing `hubert_base.onnx`, `fcpe.onnx` or a `*_gen.onnx` - see the top box |
 | `adb push` permission denied (some Android 14+ phones) | use **Import model files** in the app instead |
+| App shows "No voice yet" although files were pushed | the model folder was created by adb before the app's first start and the app can't read it: `adb shell rm -rf /sdcard/Android/data/com.svcrvc.app/files/models`, then run `install_to_phone.ps1` again (it opens the app first) |
 | App closes on a long song | the whole song is kept in memory; split songs over ~5 min, or use a phone with more RAM |
 | `SDK location not found` | create `android\local.properties` (see B) |
 | Gradle: *Unsupported class file major version* | Gradle is using the wrong Java; set `JAVA_HOME` to a JDK 17 (Android Studio's `jbr`) |

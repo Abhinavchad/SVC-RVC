@@ -77,9 +77,24 @@ available in ORT CPU, so convs stay float.
 
 **Phase 4 (Android app): built** - `android/` (see [android/README.md](../android/README.md)). The Kotlin pipeline
 (`android/core`) is a port of `scripts/onnx_infer.py`; run on the PC through `android/cli` it scores mel_l1 0.507 vs
-the PyTorch reference (noise floor 0.503), i.e. identical within RVC's randomness. Phone benchmarks: see below once measured.
+the PyTorch reference (noise floor 0.503), i.e. identical within RVC's randomness. Phone benchmarks below.
 
-**Next:** phone benchmark (RTF per model), then speed work on the generator; re-export with the final checkpoint.
+**Phone benchmark (2026-11-22)** - OnePlus CPH2691, Snapdragon 8 Gen 3 (SM8650), 8 cores, 12 GB, Android 16.
+`exports/int8` models, 4 test clips (36 s of audio), 2nd (warm) run, app benchmark mode:
+
+| Threads | XNNPACK | RTF | per 10 s clip: HuBERT / FCPE / generator |
+|---|---|---|---|
+| 4 | no | 1.75 | 1.3 s / 0.4 s / 15 s |
+| 4 | yes | 1.70 | 1.3 s / 0.5 s / 15 s |
+| 8 | no | 1.25 | 1.3 s / 0.5 s / 11 s |
+| **8** | **yes** | **1.23** | 1.2 s / 0.4 s / 10.6 s |
+
+Model load 1.3-2.1 s. Quality of the phone outputs vs the PyTorch reference: mel_l1 **0.510** (noise floor 0.503) -
+same as the PC. RTF 1.23 = a 3-minute song takes ~3.7 min. **The generator is ~85 % of the time**, so speed
+work targets it: (1) `singerA_gen_fp16compute.onnx` (fp16 maths on ARM), (2) NNAPI / QNN on the Hexagon NPU,
+(3) a 32k model or smaller `upsample_initial_channel` (needs re-training), (4) skip silent chunks.
+
+**Next:** generator speed (above) to get RTF < 1; re-export with the final checkpoint.
 
 ## 2. Plan in phases
 

@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
         logView = findViewById(R.id.log)
 
         pitchSeek.progress = 24
-        threadsSeek.progress = 4
+        threadsSeek.progress = 8   // best on Snapdragon 8 Gen 3 (see docs/ON_DEVICE_PLAN.md)
         val update = object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) = updateLabels()
             override fun onStartTrackingTouch(s: SeekBar?) {}
@@ -123,7 +123,61 @@ class MainActivity : AppCompatActivity() {
         val soc = if (Build.VERSION.SDK_INT >= 31) " / ${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}" else ""
         log("Device: ${Build.MANUFACTURER} ${Build.MODEL}$soc, Android ${Build.VERSION.RELEASE}, " +
             "${Runtime.getRuntime().availableProcessors()} cores, max heap ${Runtime.getRuntime().maxMemory() / (1 shl 20)} MB")
+        // Create our folders ourselves: folders made first by `adb shell mkdir` belong to the shell user and
+        // are not readable by the app on Android 11+ (install_to_phone.ps1 therefore starts the app before pushing).
+        File(getExternalFilesDir(null), "inputs").mkdirs()
         refreshModels()
+        if (intent?.getBooleanExtra("bench", false) == true) runBenchmark()
+    }
+
+    /**
+     * Headless benchmark, started from a PC:
+     *   adb shell am start -n com.svcrvc.app/.MainActivity --ez bench true --es threads "4,8" --es xnnpack "false,true" --ei repeat 2
+     * Converts every audio file in <external files>/inputs (files starting with "tenor" get +12) for each
+     * threads x xnnpack combination, writes the outputs to Music/bench_<config>/ and logs "BENCH ..." lines
+     * (read them with `adb logcat -s SvcRvc`). Ends with a "BENCH DONE" line.
+     */
+    private fun runBenchmark() {
+        val voice = RvcEngine.listVoices(modelDir).firstOrNull() ?: return log("BENCH ERROR no voice model")
+        val threadsList = (intent.getStringExtra("threads") ?: "0").split(",").map { it.trim().toInt() }
+        val xnnList = (intent.getStringExtra("xnnpack") ?: "false").split(",").map { it.trim().toBoolean() }
+        val repeat = intent.getIntExtra("repeat", 1)
+        val inputs = File(getExternalFilesDir(null), "inputs").listFiles()?.filter { it.isFile }?.sortedBy { it.name }
+            ?: emptyList()
+        if (inputs.isEmpty()) return log("BENCH ERROR no files in ${File(getExternalFilesDir(null), "inputs")}")
+        busy(true)
+        lifecycleScope.launch(Dispatchers.Default) {
+            try {
+                for (th in threadsList) for (xn in xnnList) {
+                    val cfg = "t${th}_x${if (xn) 1 else 0}"
+                    closeEngine()
+                    val eng = RvcEngine(modelDir, voice, RvcOptions(threads = th, useXnnpack = xn))
+                    engine = eng; engineKey = "$voice|$th|$xn"
+                    post("BENCH cfg=$cfg load=%.2fs".format(eng.loadSeconds))
+                    val dir = File(outDir, "bench_$cfg").apply { mkdirs() }
+                    var audioSec = 0.0; var procSec = 0.0
+                    for (rep in 1..repeat) for (f in inputs) {
+                        val audio = f.inputStream().use { com.svcrvc.core.WavIO.read(it) }
+                        val semis = if (f.name.startsWith("tenor")) 12 else 0
+                        val r = eng.convert(RvcEngine.prepareInput(audio), semis)
+                        if (rep == repeat) {
+                            File(dir, f.name).outputStream().use { WavIO.writePcm16(it, r.pcm16, r.sampleRate) }
+                            audioSec += r.inputSeconds; procSec += r.timings.total
+                        }
+                        val t = r.timings
+                        post("BENCH cfg=$cfg rep=$rep file=${f.name} sec=%.2f total=%.2f rtf=%.3f hubert=%.2f fcpe=%.2f gen=%.2f".format(
+                            r.inputSeconds, t.total, r.rtf, t.hubert, t.fcpe, t.generator))
+                    }
+                    post("BENCH SUMMARY cfg=$cfg rtf=%.3f".format(procSec / audioSec))
+                }
+                post("BENCH DONE")
+            } catch (e: Throwable) {
+                Log.e(tag, "benchmark failed", e)
+                post("BENCH ERROR ${e.javaClass.simpleName}: ${e.message}")
+            } finally {
+                runOnUiThread { busy(false) }
+            }
+        }
     }
 
     private fun updateLabels() {
