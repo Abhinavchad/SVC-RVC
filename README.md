@@ -17,7 +17,8 @@ Target: English singing, dry (no-music) vocals.
 | `RVC/` | RVC project (official `main` branch, MIT licence) | code yes, models **no** |
 | `scripts/` | our helper scripts (model download, dataset prep, setup check) | yes |
 | `*.bat`, `setup_windows.ps1` | launchers and one-time setup | yes |
-| `docs/ON_DEVICE_PLAN.md` | plan for the Android / on-device version | yes |
+| `docs/ON_DEVICE_PLAN.md` | on-device plan, results and numbers | yes |
+| `android/` | **Android app** (Kotlin + ONNX Runtime) + PC test runner - see [android/README.md](android/README.md) | yes |
 | `.venv/` | Python virtual environment (created by setup) | **no** |
 | `datasets/raw/` | downloaded open datasets (GTSinger - **non-commercial licence**) | **no** |
 | `datasets/target_voice/<name>/` | cleaned training audio, one folder per voice | **no** |
@@ -175,10 +176,25 @@ cd ..
 
 ---
 
-## 6. Android / on-device (next phase)
-RVC `main` has no ONNX export. Plan: export HuBERT + generator + FCPE (instead of RMVPE) to ONNX,
-quantise, run with ONNX Runtime on Android, benchmark. Full plan: [docs/ON_DEVICE_PLAN.md](docs/ON_DEVICE_PLAN.md).
-Everything generated goes to `exports/`.
+## 6. On-device (ONNX + Android app)
+Exports HuBERT + FCPE (instead of RMVPE) + the voice generator to ONNX, verifies them against PyTorch,
+quantises (511 MB → 175 MB, no measurable quality loss) and runs conversion with ONNX Runtime only.
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-ondevice.txt
+.\run_py.bat scripts\export_onnx.py --model singerA_e40_s6080.pth
+.\run_py.bat scripts\quantize_onnx.py
+.\run_py.bat scripts\onnx_infer.py --models exports\int8 --input test_inputs\tenor1.wav --output outputs\tenor1_onnx.wav --pitch 12
+```
+Don't run exports while training: on a 16 GB laptop the two together can run out of memory.
+Results, numbers and next steps: [docs/ON_DEVICE_PLAN.md](docs/ON_DEVICE_PLAN.md). Model files go to `exports/` (git-ignored).
+
+**Android app:** build, install and use it with [android/README.md](android/README.md). Short version, on a laptop
+with Android Studio and the `exports\int8\` folder in place:
+```powershell
+cd android
+.\gradlew.bat :app:assembleDebug
+powershell -ExecutionPolicy Bypass -File .\install_to_phone.ps1
+```
 
 ---
 

@@ -32,6 +32,55 @@ Measured sizes in this repo:
 
 Total today ≈ 410 MB → target on phone **≤ 150 MB** and **real-time factor < 1** (10 s of audio in < 10 s).
 
+## Status (2026-11-22): PC side of phases 0-3 done, checkpoint `singerA_e40`
+
+**How to reproduce** (Git Bash, repo root; `pip install -r requirements-ondevice.txt` once):
+```bash
+source scripts/env.sh                                   # same env vars as the .bat launchers
+$PY scripts/export_onnx.py --model singerA_e40_s6080.pth   # -> exports/fp32 (+ checks vs PyTorch)
+$PY scripts/quantize_onnx.py                            # -> exports/w16, exports/int8
+$PY scripts/onnx_infer.py --models exports/int8 --input test_inputs --output outputs/onnx_int8 --auto-pitch
+$PY scripts/eval_compare.py outputs/ref_fcpe_noidx outputs/onnx_int8 --floor outputs/ref_fcpe_noidx_run2
+```
+For a new checkpoint only the generator changes: `export_onnx.py --model <new>.pth --skip-shared`, then `quantize_onnx.py`.
+
+**Export accuracy** (ONNX Runtime vs PyTorch, same inputs, at 3 different lengths each):
+| Graph | worst relative difference |
+|---|---|
+| hubert_base | 1.6e-5 |
+| fcpe (mel front-end rebuilt as conv1d, no STFT op) | 1.0e-6 |
+| singerA_gen (noise disabled for the check) | 3.3e-5 |
+
+Two export fixes were needed in the generator's relative-position attention: `_get_relative_embeddings`
+(Python `max()`/`if`) and `_relative_position_to_absolute_position` / `_absolute_position_to_relative_position`
+(`int(length)`) froze the traced length. `export_onnx.py` swaps in tensor-only versions during export.
+
+**Quality on 4 unseen test clips** (`eval_compare.py`, vs PyTorch RVC with FCPE, no index):
+| Variant | Size | mel_l1 | f0 RMS (cents) | voiced/unvoiced agree |
+|---|---|---|---|---|
+| *noise floor: PyTorch run 2* | - | *0.503* | *6.3* | *99.3 %* |
+| ONNX fp32 | 511 MB | 0.506 | 9.8 | 99.2 % |
+| ONNX w16 (fp16-stored weights) | 256 MB | 0.506 | 9.8 | 99.2 % |
+| **ONNX int8** (HuBERT int8 MatMul, rest fp16-stored) | **175 MB** | 0.512 | 8.2 | 99.2 % |
+| PyTorch with RMVPE instead of FCPE | - | 0.526 | 11.2 | 98.9 % |
+
+All ONNX variants are inside the run-to-run noise of PyTorch itself. FCPE vs RMVPE differs only slightly more.
+
+**Speed on this laptop's CPU** (8 threads, plugged-in state unknown after a crash; PyTorch measured at the same time
+for the same clip: 21.2 s vs ONNX 18.0 s): RTF ≈ 2 (20 s for 10 s of audio). The **generator is ~80 % of the time**
+(Conv layers of NSF-HiFiGAN), HuBERT ~13 %, FCPE ~4 %. So phone speed work should target the generator first
+(fp16 compute on ARM, 32k model, smaller `upsample_initial_channel`).
+
+**Not testable on PC:** `exports/int8/singerA_gen_fp16compute.onnx` (true fp16 maths) - x86 ONNX Runtime has
+no fast fp16 kernels; it is meant for ARM phones (XNNPACK / NNAPI). `ConvInteger` (int8 convs) is also not
+available in ORT CPU, so convs stay float.
+
+**Phase 4 (Android app): built** - `android/` (see [android/README.md](../android/README.md)). The Kotlin pipeline
+(`android/core`) is a port of `scripts/onnx_infer.py`; run on the PC through `android/cli` it scores mel_l1 0.507 vs
+the PyTorch reference (noise floor 0.503), i.e. identical within RVC's randomness. Phone benchmarks: see below once measured.
+
+**Next:** phone benchmark (RTF per model), then speed work on the generator; re-export with the final checkpoint.
+
 ## 2. Plan in phases
 
 ### Phase 0 - Baseline and reference (PC, 0.5 day)

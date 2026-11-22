@@ -1,0 +1,5 @@
+# Extra packages for the on-device work (ONNX export / quantisation / evaluation).
+# Install into the same .venv after setup_windows.ps1:
+#   .\.venv\Scripts\python.exe -m pip install -r requirements-ondevice.txt
+onnx>=1.17,<1.19
+onnxconverter-common>=1.14,<2

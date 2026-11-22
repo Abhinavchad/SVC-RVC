@@ -56,7 +56,7 @@ def build_parser():
     )
     parser.add_argument("--pitch", type=int, default=0, help="Pitch shift in semitones.")
     parser.add_argument(
-        "--f0-method", choices=["pm", "rmvpe"], default="rmvpe"
+        "--f0-method", choices=["pm", "rmvpe", "fcpe"], default="rmvpe"
     )
     parser.add_argument(
         "--index",
