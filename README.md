@@ -18,6 +18,7 @@ Target: English singing, dry (no-music) vocals.
 | `scripts/` | our helper scripts (model download, dataset prep, setup check) | yes |
 | `*.bat`, `setup_windows.ps1` | launchers and one-time setup | yes |
 | `docs/ON_DEVICE_PLAN.md` | on-device plan, results and numbers | yes |
+| `docs/PER_USER_VOICE_PLAN.md` | **main product plan**: a personal voice model for every user | yes |
 | `android/` | **Android app** (Kotlin + ONNX Runtime) + PC test runner - see [android/README.md](android/README.md) | yes |
 | `.venv/` | Python virtual environment (created by setup) | **no** |
 | `datasets/raw/` | downloaded open datasets (GTSinger - **non-commercial licence**) | **no** |
