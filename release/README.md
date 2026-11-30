@@ -37,6 +37,7 @@ SVC-RVC_release/
    |---|---|---|
    | singerA_*, csd_*, richa_* (female) | 0 | +12 |
    | kenn_* (male) | −12 | 0 |
+   The shift depends on the **input singer vs the target voice**, not on the model: same range = 0, male to female = +12, female to male = -12 (one octave keeps the melody notes). These are starting points: if the result sounds strained, try a few semitones either way (e.g. KENN sings higher than he speaks, so -5 to -7 can suit female inputs better, in a different key).
 4. **Convert**. Output: `/sdcard/Android/data/com.svcrvc.app/files/Music/<input>_<voice>_p<pitch>.wav` (play / share from the app).
    Speed on Snapdragon 8 Gen 3: about real time (RTF ≈ 1.2). Long songs are split automatically.
 
