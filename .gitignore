@@ -77,3 +77,9 @@ desktop.ini
 
 # Hugging Face download cache
 RVC/assets/.cache/
+
+# local run logs
+push_log.txt
+build_release_log.txt
+commit_msg.txt
+git_push_log.txt
